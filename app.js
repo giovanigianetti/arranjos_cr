@@ -1,6 +1,7 @@
 const DATA_URLS = {
   metadata: 'data/metadata.json',
-  main: 'data/plan_geral.csv',
+  main: 'data/credito_data_optimized.json.gz',
+  fallback: 'data/credito_data_optimized.json',
   dictionary: 'data/dicionario_variaveis.csv'
 };
 
@@ -72,7 +73,7 @@ const state = {
   initialized: false
 };
 
-const numericFields = new Set(['area_ha', 'm_fiscal', 'ano', 'vl_parc_credito', 'contratos', 'cd_uf', 'cod_municipio_ibge', 'id']);
+const numericFields = new Set(['area_ha', 'ano', 'vl_parc_credito', 'contratos', 'cod_municipio_ibge']);
 
 const $ = (id) => document.getElementById(id);
 const safeLabel = (value) => (value === undefined || value === null || String(value).trim() === '') ? 'Não informado' : String(value).trim();
@@ -184,33 +185,82 @@ function toCSV(rows, headers) {
   return '\uFEFF' + [headers.map(escape).join(','), ...rows.map(r => headers.map(h => escape(r[h])).join(','))].join('\n');
 }
 
+async function fetchOptimizedJson(gzipUrl, fallbackUrl) {
+  if ('DecompressionStream' in window) {
+    try {
+      const response = await fetch(gzipUrl, { cache: 'no-cache' });
+      if (!response.ok) throw new Error(`${response.status}`);
+      const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+      const text = await new Response(stream).text();
+      return JSON.parse(text);
+    } catch (error) {
+      console.warn('Falha ao carregar a versão gzip; tentando JSON de fallback.', error);
+    }
+  }
+
+  const fallbackResponse = await fetch(fallbackUrl, { cache: 'no-cache' });
+  if (!fallbackResponse.ok) {
+    throw new Error(`Arquivo otimizado não encontrado: ${gzipUrl} ou ${fallbackUrl}`);
+  }
+  return fallbackResponse.json();
+}
+
+function decodeOptimizedRows(data) {
+  const rows = new Array(data.row_count || 0);
+  const columns = data.columns || {};
+  const dictionaries = data.dictionaries || {};
+  const categoricalFields = data.categorical_fields || [];
+  const numericFieldsLocal = data.numeric_fields || [];
+
+  for (let i = 0; i < rows.length; i++) rows[i] = {};
+
+  categoricalFields.forEach(field => {
+    const col = columns[field] || [];
+    const dict = dictionaries[field] || [];
+    for (let i = 0; i < rows.length; i++) {
+      const code = col[i];
+      if (field === 'cod_imovel') {
+        rows[i][field] = `CAR_${String((Number(code) || 0) + 1).padStart(6, '0')}`;
+      } else {
+        rows[i][field] = dict[code] ?? '';
+      }
+    }
+  });
+
+  numericFieldsLocal.forEach(field => {
+    const col = columns[field] || [];
+    for (let i = 0; i < rows.length; i++) rows[i][field] = col[i] ?? 0;
+  });
+
+  return rows;
+}
+
 async function loadDashboard() {
   try {
     $('load-status').textContent = 'Carregando metadados…';
-    const metadata = await fetch(DATA_URLS.metadata).then(r => r.json());
+    const metadata = await fetch(DATA_URLS.metadata, { cache: 'no-cache' }).then(r => r.json());
     state.metadata = metadata;
     $('period-label').textContent = `${metadata.periodo.min}–${metadata.periodo.max}`;
 
-    $('load-status').textContent = 'Carregando base detalhada…';
-    const text = await fetch(DATA_URLS.main).then(r => r.text());
-    $('load-status').textContent = 'Processando CSV no navegador…';
-    const parsed = parseCSV(text);
-    const converted = csvRowsToObjects(parsed);
-    state.headers = converted.headers;
-    state.rows = converted.rows;
+    $('load-status').textContent = 'Carregando base otimizada compactada…';
+    const optimized = await fetchOptimizedJson(metadata.main_file || DATA_URLS.main, metadata.main_file_fallback || DATA_URLS.fallback);
 
-    const dictText = await fetch(DATA_URLS.dictionary).then(r => r.text());
+    $('load-status').textContent = 'Decodificando base analítica…';
+    state.headers = optimized.schema || metadata.sheets.find(s => s.sheet === 'plan_geral')?.columns || [];
+    state.rows = decodeOptimizedRows(optimized);
+
+    const dictText = await fetch(DATA_URLS.dictionary, { cache: 'no-cache' }).then(r => r.text());
     state.dictionary = csvRowsToObjects(parseCSV(dictText)).rows;
 
     buildFilterControls();
     bindEvents();
     state.initialized = true;
-    $('load-status').textContent = 'Dashboard carregado';
+    $('load-status').textContent = `Dashboard carregado com base otimizada (${formatNumber(state.rows.length)} registros)`;
     updateDashboard();
   } catch (error) {
     console.error(error);
     $('load-status').textContent = 'Erro ao carregar dados';
-    document.querySelector('.content').insertAdjacentHTML('afterbegin', `<div class="empty">Não foi possível carregar os dados. Rode em servidor local, por exemplo: <code>python -m http.server</code>.</div>`);
+    document.querySelector('.content').insertAdjacentHTML('afterbegin', `<div class="empty"><strong>Não foi possível carregar os dados.</strong><br>${escapeHtml(error.message || error)}<br>Verifique se os arquivos <code>data/metadata.json</code>, <code>data/credito_data_optimized.json.gz</code>, <code>data/credito_data_optimized.json</code> e <code>data/dicionario_variaveis.csv</code> foram enviados ao GitHub Pages. Para testar localmente, rode <code>python -m http.server</code>.</div>`);
   }
 }
 
@@ -274,6 +324,10 @@ function bindEvents() {
     scheduleUpdate();
   });
   $('export-filtered').addEventListener('click', () => downloadText('dados_filtrados.csv', toCSV(state.filtered, state.headers)));
+  const downloadProcessed = $('download-processed');
+  if (downloadProcessed) {
+    downloadProcessed.addEventListener('click', () => downloadText('base_processada_completa.csv', toCSV(state.rows, state.headers)));
+  }
   $('export-analytic-csv').addEventListener('click', () => exportAnalyticCSV());
   $('export-analytic-xls').addEventListener('click', () => exportAnalyticXLS());
 }
@@ -585,7 +639,12 @@ function renderPreviewTable() {
 
 function renderDocumentation() {
   const m = state.metadata;
-  const sheets = m.sheets.map(s => `<li><code>${escapeHtml(s.sheet)}</code>: ${formatNumber(s.rows)} linhas; ${formatNumber(s.columns.length)} colunas.</li>`).join('');
+  const sheets = m.sheets.map(s => {
+    const split = s.files ? `; ${formatNumber(s.files.length)} arquivos de dados` : '';
+    const fmt = s.format ? `; formato: ${escapeHtml(s.format)}` : '';
+    const size = s.size_bytes ? `; ${formatNumber(s.size_bytes / 1024 / 1024, 2)} MB` : '';
+    return `<li><code>${escapeHtml(s.sheet)}</code>: ${formatNumber(s.rows)} linhas; ${formatNumber(s.columns.length)} colunas${split}${fmt}${size}.</li>`;
+  }).join('');
   const filters = m.field_roles.filters.map(f => `<li><code>${escapeHtml(f)}</code> — ${escapeHtml(FIELD_LABELS[f] || f)} (${formatNumber((m.filters[f] || []).length)} opções)</li>`).join('');
   const dict = state.dictionary.map(d => `<tr><td><code>${escapeHtml(d.variavel)}</code></td><td>${escapeHtml(d.descricao)}</td></tr>`).join('');
   const partial = (m.years || []).includes(2026) ? '<p><strong>Nota:</strong> há registros em 2026; o ano pode representar período parcial, conforme a data de extração da base.</p>' : '';

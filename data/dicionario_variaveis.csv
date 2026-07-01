@@ -1,0 +1,11 @@
+﻿variavel,descricao
+car_contrata_credit,Indica se o CAR presente na amostra enviada contratou crédito ao menos uma vez. Assume valor 'sim' quando há pelo menos uma operação de crédito vinculada ao CAR.
+multi_car,"Indica se a contratação de crédito está vinculada a mais de um CAR, independentemente de esses CARs estarem ou não presentes na amostra enviada."
+car_superior_uma_operacao,Indica se o CAR presente na amostra possui mais de uma operação de crédito contratada.
+ano,Ano da contratação da operação de crédito.
+finalidade,"Finalidade da contratação de crédito, como custeio, investimento, comercialização, entre outras."
+atividade,Atividade associada à contratação de crédito.
+modalidade,Modalidade da operação de crédito contratada.
+produto,Produto ou item associado à contratação de crédito.
+nome_programa,Nome do programa de crédito associado à contratação.
+Observação plan_geral,"reúne as informações de crédito referentes aos CARs enviados na amostra. Os CARs sem contratação de crédito no período permanecem na base, com os campos das operações em branco e com o indicador car_contrata_credit sinalizado como “não”. Para os CARs com contratação, as operações foram agregadas por ano, finalidade, atividade, modalidade, produto e programa, considerando a soma dos valores contratados em cada combinação dessas variáveis."
