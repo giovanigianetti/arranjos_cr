@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dashboard Crédito Rural • CAR</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="hero">
+    <div>
+      <p class="eyebrow">Crédito rural • CAR • GitHub Pages</p>
+      <h1>Dashboard de operações de crédito vinculadas aos CARs da amostra</h1>
+      <p class="subtitle">Análise interativa por ano, território, programa, finalidade, atividade, modalidade, produto e características do imóvel.</p>
+    </div>
+    <div class="hero-card">
+      <span id="load-status">Carregando dados…</span>
+      <strong id="period-label">Período</strong>
+      <small>Base processada da planilha enviada</small>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="filters-panel">
+      <div class="panel-heading">
+        <h2>Filtros</h2>
+        <p>Seleções vazias equivalem a “sem restrição”.</p>
+      </div>
+
+      <div class="control-grid control-grid-top">
+        <label>
+          Métrica principal
+          <select id="metric-select">
+            <option value="valor">Valor de crédito</option>
+            <option value="contratos">Contratos</option>
+          </select>
+        </label>
+        <label>
+          Nível territorial
+          <select id="territory-level">
+            <option value="total">Total da amostra</option>
+            <option value="uf">UF</option>
+            <option value="nm_rgint">Região Geográfica Intermediária</option>
+            <option value="municipio">Município</option>
+          </select>
+        </label>
+        <label>
+          Unidade de referência
+          <select id="territory-focus">
+            <option value="__ALL__">Total filtrado</option>
+          </select>
+        </label>
+        <label>
+          Dimensão analítica
+          <select id="dimension-select">
+            <option value="nome_programa">Programa</option>
+            <option value="finalidade">Finalidade</option>
+            <option value="atividade">Atividade</option>
+            <option value="modalidade">Modalidade</option>
+            <option value="produto">Produto</option>
+            <option value="porte_imovel">Porte do imóvel</option>
+            <option value="tipificacao_car">Tipificação do CAR</option>
+            <option value="__total__">Total</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="search-box">
+        Busca rápida
+        <input id="quick-search" type="search" placeholder="CAR, município, RGInt, produto, programa…" />
+      </label>
+
+      <div class="filter-actions">
+        <button id="clear-filters" class="button secondary">Limpar filtros</button>
+        <button id="select-all-filters" class="button secondary">Selecionar todos</button>
+        <button id="export-filtered" class="button primary">Exportar dados filtrados</button>
+      </div>
+
+      <div id="filters-container" class="filters-container"></div>
+    </aside>
+
+    <section class="content">
+      <section class="cards-section">
+        <div class="section-title">
+          <div>
+            <h2>Visão geral</h2>
+            <p id="scope-label">Indicadores calculados sobre a base filtrada.</p>
+          </div>
+          <span id="rows-label" class="pill">0 linhas</span>
+        </div>
+        <div id="cards" class="cards"></div>
+      </section>
+
+      <section class="panel wide">
+        <div class="section-title">
+          <div>
+            <h2>Evolução anual</h2>
+            <p>Soma da métrica selecionada por ano.</p>
+          </div>
+        </div>
+        <div id="annual-chart" class="chart"></div>
+      </section>
+
+      <section class="grid-two">
+        <div class="panel">
+          <div class="section-title">
+            <div>
+              <h2>Comparação territorial</h2>
+              <p>Ranking por nível territorial selecionado.</p>
+            </div>
+          </div>
+          <div id="territory-chart" class="chart chart-tall"></div>
+        </div>
+
+        <div class="panel">
+          <div class="section-title">
+            <div>
+              <h2>Composição da unidade selecionada</h2>
+              <p>Distribuição interna pela dimensão analítica.</p>
+            </div>
+          </div>
+          <div id="composition-chart" class="chart chart-tall"></div>
+        </div>
+      </section>
+
+      <section class="panel wide">
+        <div class="section-title">
+          <div>
+            <h2>Ranking da dimensão analítica</h2>
+            <p>Principais categorias da dimensão selecionada na base filtrada.</p>
+          </div>
+        </div>
+        <div id="dimension-chart" class="chart chart-tall"></div>
+      </section>
+
+      <section class="panel wide">
+        <div class="section-title">
+          <div>
+            <h2>Tabela analítica da dimensão</h2>
+            <p>Agregação por território, ano e dimensão analítica. Exportável em CSV e Excel compatível.</p>
+          </div>
+          <div class="button-row">
+            <button id="export-analytic-csv" class="button secondary">Tabela analítica CSV</button>
+            <button id="export-analytic-xls" class="button secondary">Tabela analítica Excel</button>
+          </div>
+        </div>
+        <div id="analytic-table" class="table-wrap"></div>
+      </section>
+
+      <section class="panel wide">
+        <div class="section-title">
+          <div>
+            <h2>Prévia dos dados filtrados</h2>
+            <p>Prévia limitada a 500 linhas; a exportação usa o conjunto completo filtrado.</p>
+          </div>
+          <a class="button secondary" href="data/plan_geral.csv" download>Baixar base processada</a>
+        </div>
+        <div id="preview-table" class="table-wrap"></div>
+      </section>
+
+      <section class="panel wide">
+        <div class="section-title">
+          <div>
+            <h2>Validações e documentação</h2>
+            <p>Checagens automáticas do processamento e dicionário das variáveis.</p>
+          </div>
+        </div>
+        <div id="documentation"></div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Dashboard estático para GitHub Pages.</span>
+    <span>Dados processados a partir de <code>resultados_credito.xlsx</code>.</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
